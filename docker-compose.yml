@@ -1,0 +1,154 @@
+version: '3.9'
+
+services:
+
+  # ── Databases ──────────────────────────────────────────────────────────────
+  mysql:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpass
+      MYSQL_DATABASE:      rgms
+      MYSQL_USER:          rgms
+      MYSQL_PASSWORD:      rgmspass
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-urgms", "-prgmspass"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  influxdb:
+    image: influxdb:2.7
+    environment:
+      DOCKER_INFLUXDB_INIT_MODE:        setup
+      DOCKER_INFLUXDB_INIT_USERNAME:    admin
+      DOCKER_INFLUXDB_INIT_PASSWORD:    rgmsadmin123
+      DOCKER_INFLUXDB_INIT_ORG:         rgms
+      DOCKER_INFLUXDB_INIT_BUCKET:      energy
+      DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: rgms-token
+    ports:
+      - "8086:8086"
+    volumes:
+      - influx_data:/var/lib/influxdb2
+
+  # ── Microservices ──────────────────────────────────────────────────────────
+  api-gateway:
+    build: ./services/api-gateway
+    ports: ["8080:8080"]
+    environment:
+      PORT:           8080
+      JWT_SECRET:     rgms-jwt-secret-key
+      JWT_EXPIRY_HOURS: 24
+    depends_on: [mysql, influxdb]
+
+  energy-metering:
+    build: ./services/energy-metering
+    ports: ["5001:5001"]
+    environment:
+      PORT:           5001
+      JWT_SECRET:     rgms-jwt-secret-key
+      INTERNAL_TOKEN: internal-service-token
+      INFLUX_URL:     http://influxdb:8086
+      INFLUX_TOKEN:   rgms-token
+      INFLUX_ORG:     rgms
+      INFLUX_BUCKET:  energy
+    depends_on: [influxdb]
+
+  load-management:
+    build: ./services/load-management
+    ports: ["5002:5002"]
+    environment:
+      PORT:           5002
+      JWT_SECRET:     rgms-jwt-secret-key
+      INTERNAL_TOKEN: internal-service-token
+      METERING_URL:   http://energy-metering:5001
+    depends_on: [energy-metering]
+
+  fault-detection:
+    build: ./services/fault-detection
+    ports: ["5003:5003"]
+    environment:
+      PORT:             5003
+      JWT_SECRET:       rgms-jwt-secret-key
+      INTERNAL_TOKEN:   internal-service-token
+      METERING_URL:     http://energy-metering:5001
+      NOTIFICATION_URL: http://notification-service:5006
+    depends_on: [energy-metering, notification-service]
+
+  consumer-management:
+    build: ./services/consumer-management
+    ports: ["5004:5004"]
+    environment:
+      PORT:         5004
+      JWT_SECRET:   rgms-jwt-secret-key
+      DATABASE_URL: mysql+pymysql://rgms:rgmspass@mysql:3306/rgms
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  billing-service:
+    build: ./services/billing-service
+    ports: ["5005:5005"]
+    environment:
+      PORT:             5005
+      JWT_SECRET:       rgms-jwt-secret-key
+      DATABASE_URL:     mysql+pymysql://rgms:rgmspass@mysql:3306/rgms
+      METERING_URL:     http://energy-metering:5001
+      CONSUMER_URL:     http://consumer-management:5004
+      NOTIFICATION_URL: http://notification-service:5006
+      INTERNAL_TOKEN:   internal-service-token
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  notification-service:
+    build: ./services/notification-service
+    ports: ["5006:5006"]
+    environment:
+      PORT:          5006
+      JWT_SECRET:    rgms-jwt-secret-key
+      INTERNAL_TOKEN:internal-service-token
+      AT_USERNAME:   sandbox
+      AT_API_KEY:    sandbox
+
+  grid-analytics:
+    build: ./services/grid-analytics
+    ports: ["5007:5007"]
+    environment:
+      PORT:           5007
+      JWT_SECRET:     rgms-jwt-secret-key
+      INTERNAL_TOKEN: internal-service-token
+      INFLUX_URL:     http://influxdb:8086
+      INFLUX_TOKEN:   rgms-token
+      INFLUX_ORG:     rgms
+      INFLUX_BUCKET:  energy
+      METERING_URL:   http://energy-metering:5001
+      LOAD_URL:       http://load-management:5002
+      FAULT_URL:      http://fault-detection:5003
+    depends_on: [energy-metering, load-management, fault-detection, influxdb]
+
+  # ── Grafana Dashboard ──────────────────────────────────────────────────────
+  grafana:
+    image: grafana/grafana:10.4.0
+    ports: ["3000:3000"]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: rgms2024
+      GF_INSTALL_PLUGINS:         yesoreyeram-infinity-datasource
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning
+    depends_on: [influxdb, grid-analytics]
+
+  # ── Frontend ───────────────────────────────────────────────────────────────
+  rgms-frontend:
+    build: ./frontend/rgms-app
+    ports: ["8081:80"]
+    depends_on: [api-gateway, grid-analytics]
+
+volumes:
+  mysql_data:
+  influx_data:
+  grafana_data:

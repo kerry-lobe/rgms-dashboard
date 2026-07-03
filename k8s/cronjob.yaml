@@ -1,0 +1,22 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: auto-balance
+  namespace: solar-grid
+spec:
+  schedule: "*/5 * * * *"
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: OnFailure
+          containers:
+          - name: balancer
+            image: curlimages/curl:latest
+            command:
+            - curl
+            - -X
+            - POST
+            - -H
+            - "Authorization: Bearer internal-service-token"
+            - http://load-management:5002/auto-balance

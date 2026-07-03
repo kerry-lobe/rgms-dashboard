@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: solar-grid
+  labels:
+    project: rgms
+    environment: production

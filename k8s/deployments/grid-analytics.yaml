@@ -1,0 +1,53 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: grid-analytics
+  namespace: solar-grid
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: grid-analytics
+  template:
+    metadata:
+      labels:
+        app: grid-analytics
+    spec:
+      containers:
+      - name: grid-analytics
+        image: rural-solar/grid-analytics:latest
+        imagePullPolicy: IfNotPresent
+        ports:
+        - containerPort: 5007
+        envFrom:
+        - configMapRef:
+            name: rgms-config
+        env:
+        - name: PORT
+          value: "5007"
+        resources:
+          requests:
+            cpu: "100m"
+            memory: "128Mi"
+          limits:
+            cpu: "300m"
+            memory: "256Mi"
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 5007
+          initialDelaySeconds: 15
+          periodSeconds: 20
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: grid-analytics
+  namespace: solar-grid
+spec:
+  selector:
+    app: grid-analytics
+  ports:
+  - port: 5007
+    targetPort: 5007
+  type: ClusterIP

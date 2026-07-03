@@ -1,0 +1,42 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: rgms-ingress
+  namespace: solar-grid
+  annotations:
+    nginx.ingress.kubernetes.io/rewrite-target: /$2
+    nginx.ingress.kubernetes.io/ssl-redirect: "false"
+spec:
+  ingressClassName: nginx
+  rules:
+  - host: rgms.local
+    http:
+      paths:
+      - path: /auth(/|$)(.*)
+        pathType: ImplementationSpecific
+        backend:
+          service:
+            name: api-gateway
+            port:
+              number: 8080
+      - path: /metering(/|$)(.*)
+        pathType: ImplementationSpecific
+        backend:
+          service:
+            name: energy-metering
+            port:
+              number: 5001
+      - path: /analytics(/|$)(.*)
+        pathType: ImplementationSpecific
+        backend:
+          service:
+            name: grid-analytics
+            port:
+              number: 5007
+      - path: /()(.*) 
+        pathType: ImplementationSpecific
+        backend:
+          service:
+            name: rgms-frontend
+            port:
+              number: 80

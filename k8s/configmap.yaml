@@ -1,0 +1,21 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: rgms-config
+  namespace: solar-grid
+data:
+  JWT_SECRET:       "rgms-jwt-secret-key"
+  INTERNAL_TOKEN:   "internal-service-token"
+  INFLUX_URL:       "http://influxdb:8086"
+  INFLUX_TOKEN:     "rgms-token"
+  INFLUX_ORG:       "rgms"
+  INFLUX_BUCKET:    "energy"
+  DATABASE_URL:     "mysql+pymysql://rgms:rgmspass@mysql:3306/rgms"
+  METERING_URL:     "http://energy-metering:5001"
+  LOAD_URL:         "http://load-management:5002"
+  FAULT_URL:        "http://fault-detection:5003"
+  CONSUMER_URL:     "http://consumer-management:5004"
+  BILLING_URL:      "http://billing-service:5005"
+  NOTIFICATION_URL: "http://notification-service:5006"
+  ANALYTICS_URL:    "http://grid-analytics:5007"
+  AT_USERNAME:      "sandbox"
